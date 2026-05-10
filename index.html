@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#111111" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/icons/icon-192.png" />
+  <title>WWE Fantasy League</title>
+  <style>
+    *{box-sizing:border-box}
+    body{margin:0;background:#111;color:white;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+    a{color:inherit;text-decoration:none}
+    .page{min-height:100vh;padding:20px;background:linear-gradient(180deg,#111 0%,#1f1f1f 55%,#2b1111 100%)}
+    .card{border:1px solid rgba(255,255,255,.14);border-radius:22px;padding:18px;background:rgba(255,255,255,.07);box-shadow:0 18px 45px rgba(0,0,0,.25)}
+    .grid{margin-top:16px;display:grid;gap:12px}
+    .button-card{display:block;padding:16px;border-radius:18px;background:rgba(255,255,255,.09);border:1px solid rgba(255,255,255,.12);cursor:pointer}
+    .button-card:active,button:active{transform:scale(.99)}
+    .small{opacity:.72;font-size:14px;line-height:1.45}
+    .gold{background:#d4af37;color:#111;font-weight:800}
+    .danger{background:#8b1e1e;color:white}
+    .back{display:inline-block;margin-bottom:14px;opacity:.8;cursor:pointer}
+    input,button,select{width:100%;padding:14px;border-radius:14px;border:none;font-size:16px}
+    input,select{background:white;color:#111}
+    button{background:#d4af37;color:#111;font-weight:800;cursor:pointer}
+    button:disabled{opacity:.5;cursor:not-allowed}
+    .list{display:grid;gap:10px;margin-top:16px}
+    .row{padding:14px;border-radius:16px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.1)}
+    .badge{display:inline-block;padding:5px 9px;border-radius:999px;background:rgba(212,175,55,.18);color:#f5d76e;font-size:12px;font-weight:800}
+    .money{font-size:28px;font-weight:900;color:#f5d76e}
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script>
+    const STARTING_BANK = 250000000;
+    const KEY = "wwe-fantasy-static-v1";
+
+    const WRESTLERS = [
+      { id: "roman-reigns", name: "Roman Reigns", rating: 97, brand: "SmackDown" },
+      { id: "cody-rhodes", name: "Cody Rhodes", rating: 95, brand: "Raw", champion: true },
+      { id: "rhea-ripley", name: "Rhea Ripley", rating: 96, brand: "Raw" },
+      { id: "seth-rollins", name: "Seth Rollins", rating: 93, brand: "Raw" },
+      { id: "cm-punk", name: "CM Punk", rating: 93, brand: "Raw" },
+      { id: "gunther", name: "Gunther", rating: 92, brand: "Raw" },
+      { id: "randy-orton", name: "Randy Orton", rating: 91, brand: "SmackDown" },
+      { id: "jey-uso", name: "Jey Uso", rating: 90, brand: "Raw" },
+      { id: "logan-paul", name: "Logan Paul", rating: 90, brand: "SmackDown" },
+      { id: "liv-morgan", name: "Liv Morgan", rating: 89, brand: "Raw" },
+      { id: "aj-styles", name: "AJ Styles", rating: 89, brand: "SmackDown" },
+      { id: "la-knight", name: "LA Knight", rating: 88, brand: "SmackDown" },
+      { id: "damian-priest", name: "Damian Priest", rating: 88, brand: "Raw" },
+      { id: "bayley", name: "Bayley", rating: 88, brand: "SmackDown" },
+      { id: "sami-zayn", name: "Sami Zayn", rating: 87, brand: "Raw" },
+      { id: "kevin-owens", name: "Kevin Owens", rating: 87, brand: "SmackDown" },
+      { id: "finn-balor", name: "Finn Balor", rating: 87, brand: "Raw" },
+      { id: "nia-jax", name: "Nia Jax", rating: 86, brand: "SmackDown" },
+      { id: "tiffany-stratton", name: "Tiffany Stratton", rating: 85, brand: "SmackDown" },
+      { id: "dominik-mysterio", name: "Dominik Mysterio", rating: 83, brand: "Raw" },
+      { id: "chad-gable", name: "Chad Gable", rating: 80, brand: "Raw" }
+    ];
+
+    function money(amount) {
+      return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 }).format(amount || 0);
+    }
+
+    function salary(rating) {
+      if (rating >= 96) return 25000000;
+      if (rating >= 93) return 18000000;
+      if (rating >= 90) return 14000000;
+      if (rating >= 86) return 9500000;
+      if (rating >= 82) return 6500000;
+      if (rating >= 78) return 4000000;
+      if (rating >= 72) return 2200000;
+      return 1000000;
+    }
+
+    function weeklyIncome(rating) {
+      if (rating >= 96) return 6000000;
+      if (rating >= 93) return 4500000;
+      if (rating >= 90) return 3500000;
+      if (rating >= 86) return 2500000;
+      if (rating >= 82) return 1750000;
+      if (rating >= 78) return 1100000;
+      if (rating >= 72) return 650000;
+      return 300000;
+    }
+
+    function getLeagues() {
+      const raw = localStorage.getItem(KEY);
+      return raw ? JSON.parse(raw) : [];
+    }
+
+    function saveLeagues(leagues) {
+      localStorage.setItem(KEY, JSON.stringify(leagues));
+    }
+
+    function getLeague(id) {
+      return getLeagues().find(l => l.id === id);
+    }
+
+    function updateLeague(updated) {
+      saveLeagues(getLeagues().map(l => l.id === updated.id ? updated : l));
+    }
+
+    function createLeague(mode) {
+      const input = document.getElementById("leagueName");
+      const name = (input && input.value.trim()) || (mode === "solo" ? "One Player Mode" : "Local Multiplayer League");
+      const league = {
+        id: `${mode}-${Date.now()}`,
+        name,
+        mode,
+        draftStatus: "not_started",
+        bank: STARTING_BANK,
+        roster: [],
+        createdAt: new Date().toISOString()
+      };
+      saveLeagues([...getLeagues(), league]);
+      location.hash = `league:${league.id}`;
+      render();
+    }
+
+    function deleteLeague(id) {
+      if (!confirm("Delete this league from this device?")) return;
+      saveLeagues(getLeagues().filter(l => l.id !== id));
+      renderLeagues();
+    }
+
+    function setDraftStatus(id, status) {
+      const league = getLeague(id);
+      league.draftStatus = status;
+      updateLeague(league);
+      renderLeague(id);
+    }
+
+    function resetDraft(id) {
+      if (!confirm("Reset this draft? This clears your roster and restores your $250M bank.")) return;
+      const league = getLeague(id);
+      league.draftStatus = "not_started";
+      league.bank = STARTING_BANK;
+      league.roster = [];
+      updateLeague(league);
+      renderLeague(id);
+    }
+
+    function draftWrestler(leagueId, wrestlerId) {
+      const league = getLeague(leagueId);
+      const w = WRESTLERS.find(x => x.id === wrestlerId);
+      if (!league || !w) return;
+      if (league.roster.some(x => x.id === wrestlerId)) return alert("Already drafted.");
+      const cost = salary(w.rating);
+      if (league.bank < cost) return alert("Not enough cash.");
+      league.bank -= cost;
+      league.roster.push({ ...w, salary: cost, owner: league.mode === "solo" ? "You" : "Player 1" });
+      updateLeague(league);
+      renderDraft(leagueId, "Drafted successfully.");
+    }
+
+    function home() {
+      document.getElementById("app").innerHTML = `
+        <main class="page">
+          <section class="card">
+            <div class="small">Static playable version</div>
+            <h1 style="font-size:34px;line-height:1.05;margin:10px 0">WWE Fantasy League</h1>
+            <p class="small">No login. No build. No Supabase. Create a one-player league, draft WWE stars, and manage a $250M fantasy bank.</p>
+          </section>
+          <section class="grid">
+            <div class="button-card gold" onclick="location.hash='leagues'; render()">🎮 Start Playing</div>
+            <div class="button-card" onclick="location.hash='sources'; render()">📡 Live Result Sources</div>
+          </section>
+        </main>
+      `;
+    }
+
+    function renderLeagues() {
+      const leagues = getLeagues();
+      document.getElementById("app").innerHTML = `
+        <main class="page">
+          <div class="back" onclick="location.hash=''; render()">← Home</div>
+          <h1>Your Leagues</h1>
+          <section class="card">
+            <strong>Starting Bank</strong>
+            <div class="money">${money(STARTING_BANK)}</div>
+            <p class="small">This saves on this device/browser.</p>
+          </section>
+          <section class="grid">
+            <input id="leagueName" placeholder="League name, optional" />
+            <button onclick="createLeague('solo')">🎮 Create One Player Mode</button>
+            <button onclick="createLeague('local_multiplayer')">👥 Create Local Multiplayer League</button>
+          </section>
+          ${leagues.length === 0 ? `
+            <section class="card" style="margin-top:16px">
+              <strong>No leagues yet</strong>
+              <p class="small">Create one above and it will open immediately.</p>
+            </section>
+          ` : `
+            <section class="list">
+              ${leagues.map(l => `
+                <div class="row">
+                  <div onclick="location.hash='league:${l.id}'; render()" style="cursor:pointer">
+                    <strong>${l.name}</strong>
+                    <div class="small">${l.mode === "solo" ? "One Player Mode" : "Local Multiplayer"} · ${l.roster.length} drafted</div>
+                    <div class="small">Bank: ${money(l.bank)}</div>
+                    <span class="badge">Draft: ${l.draftStatus.replace("_", " ")}</span>
+                  </div>
+                  <button class="danger" style="margin-top:10px" onclick="deleteLeague('${l.id}')">Delete League</button>
+                </div>
+              `).join("")}
+            </section>
+          `}
+        </main>
+      `;
+    }
+
+    function renderLeague(id) {
+      const l = getLeague(id);
+      if (!l) return renderLeagues();
+      document.getElementById("app").innerHTML = `
+        <main class="page">
+          <div class="back" onclick="location.hash='leagues'; render()">← Leagues</div>
+          <section class="card">
+            <div class="small">${l.mode === "solo" ? "One Player Mode" : "Local Multiplayer"}</div>
+            <h1>${l.name}</h1>
+            <div class="money">${money(l.bank)}</div>
+            <span class="badge">Draft: ${l.draftStatus.replace("_", " ")}</span>
+          </section>
+          <section class="grid">
+            ${l.draftStatus === "not_started" ? `<button onclick="setDraftStatus('${id}','in_progress')">Start Draft</button>` : ""}
+            ${l.draftStatus === "in_progress" ? `
+              <div class="button-card gold" onclick="location.hash='draft:${id}'; render()">Continue Draft</div>
+              <button onclick="setDraftStatus('${id}','complete')">Mark Draft Complete</button>
+            ` : ""}
+            ${l.draftStatus === "complete" ? `
+              <div class="button-card" onclick="location.hash='roster:${id}'; render()">View Roster</div>
+              <div class="button-card" onclick="location.hash='admin:${id}'; render()">Show Input</div>
+            ` : ""}
+            <button class="danger" onclick="resetDraft('${id}')">Reset Draft</button>
+          </section>
+          <section class="card" style="margin-top:16px">
+            <strong>Roster count</strong>
+            <p class="small">${l.roster.length} wrestler(s) drafted so far.</p>
+          </section>
+        </main>
+      `;
+    }
+
+    function renderDraft(id, message = "") {
+      const l = getLeague(id);
+      if (!l) return renderLeagues();
+      document.getElementById("app").innerHTML = `
+        <main class="page">
+          <div class="back" onclick="location.hash='league:${id}'; render()">← League</div>
+          <h1>Draft</h1>
+          <section class="card">
+            <strong>Available Bank</strong>
+            <div class="money">${money(l.bank)}</div>
+            <p class="small">Drafted: ${l.roster.length}</p>
+          </section>
+          ${message ? `<p class="small">${message}</p>` : ""}
+          <section class="list">
+            ${WRESTLERS.map(w => {
+              const owned = l.roster.some(r => r.id === w.id);
+              const cost = salary(w.rating);
+              const disabled = owned || l.bank < cost;
+              return `
+                <div class="row">
+                  <strong>${w.name}</strong>
+                  <div class="small">Rating: ${w.rating} · ${w.brand} ${w.champion ? "· Champion" : ""}</div>
+                  <div class="small">Fantasy contract: ${money(cost)}</div>
+                  <div class="small">Base weekly appearance income: ${money(weeklyIncome(w.rating))}</div>
+                  <button ${disabled ? "disabled" : ""} style="margin-top:10px" onclick="draftWrestler('${id}','${w.id}')">
+                    ${owned ? "Already Drafted" : l.bank < cost ? "Not Enough Cash" : `Draft ${w.name}`}
+                  </button>
+                </div>
+              `;
+            }).join("")}
+          </section>
+        </main>
+      `;
+    }
+
+    function renderRoster(id) {
+      const l = getLeague(id);
+      if (!l) return renderLeagues();
+      document.getElementById("app").innerHTML = `
+        <main class="page">
+          <div class="back" onclick="location.hash='league:${id}'; render()">← League</div>
+          <h1>Your Roster</h1>
+          <section class="card">
+            <strong>Bank Remaining</strong>
+            <div class="money">${money(l.bank)}</div>
+          </section>
+          ${l.roster.length === 0 ? `
+            <section class="card" style="margin-top:16px">
+              <strong>No one drafted yet</strong>
+              <p class="small">Go to the draft page and pick your first wrestler.</p>
+            </section>
+          ` : `
+            <section class="list">
+              ${l.roster.map(w => `
+                <div class="row">
+                  <strong>${w.name}</strong>
+                  <div class="small">Owner: ${w.owner}</div>
+                  <div class="small">Rating: ${w.rating} · ${w.brand}</div>
+                  <div class="small">Salary: ${money(w.salary)}</div>
+                </div>
+              `).join("")}
+            </section>
+          `}
+        </main>
+      `;
+    }
+
+    function renderAdmin(id) {
+      document.getElementById("app").innerHTML = `
+        <main class="page">
+          <div class="back" onclick="location.hash='league:${id}'; render()">← League</div>
+          <h1>Show Input</h1>
+          <div class="card">
+            <p class="small">Scoring input comes next. For now, one-player mode, draft, cash, and roster are playable.</p>
+          </div>
+        </main>
+      `;
+    }
+
+    function renderSources() {
+      const sources = [
+        ["WWE.com", "Official Results", "Primary", "Official match winners, title changes, appearances, PLE cards."],
+        ["Wrestling Inc", "News + Live Coverage", "Secondary", "Promo notes, crowd reactions, rivalry developments, segment coverage."],
+        ["Ringside News", "News + Rumors", "Secondary", "Momentum context, storyline buzz, internet reaction."]
+      ];
+      document.getElementById("app").innerHTML = `
+        <main class="page">
+          <div class="back" onclick="location.hash=''; render()">← Home</div>
+          <h1>Live Result Sources</h1>
+          <div class="card">
+            <strong>Commissioner Review</strong>
+            <p class="small">Future scoring should suggest results from these sources, then let you approve them before scores finalize.</p>
+          </div>
+          <section class="list">
+            ${sources.map(s => `
+              <div class="row">
+                <strong>${s[0]}</strong>
+                <div class="small">${s[1]}</div>
+                <span class="badge">${s[2]}</span>
+                <div class="small" style="margin-top:10px">${s[3]}</div>
+              </div>
+            `).join("")}
+          </section>
+        </main>
+      `;
+    }
+
+    function render() {
+      const hash = location.hash.replace("#", "");
+      if (!hash) return home();
+      if (hash === "leagues") return renderLeagues();
+      if (hash === "sources") return renderSources();
+      if (hash.startsWith("league:")) return renderLeague(hash.split(":")[1]);
+      if (hash.startsWith("draft:")) return renderDraft(hash.split(":")[1]);
+      if (hash.startsWith("roster:")) return renderRoster(hash.split(":")[1]);
+      if (hash.startsWith("admin:")) return renderAdmin(hash.split(":")[1]);
+      return home();
+    }
+
+    window.addEventListener("hashchange", render);
+    render();
+  </script>
+</body>
+</html>
